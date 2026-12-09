@@ -17,12 +17,13 @@
   2. Confirm `ALLOYDB_PASSWORD` in `.env` (or Secret Manager on Cloud Run) matches your Part 4 `postgres` password.
   3. Confirm your Part 4 AlloyDB instance has inbound public IP enabled (`ASSIGN_IPV4`), matching `ipType: public` in `toolbox/tools.template.yaml`.
 
-## 3. Gemini Enterprise Agent Platform Authentication Error in ADK
-* **Symptom:** `403 Permission Denied` or `DefaultCredentialsError` when chatting with Gemini.
+## 3. Gemini Enterprise Agent Platform `404 NOT_FOUND` or Auth Error in ADK
+* **Symptom:** `404 NOT_FOUND: Publisher model ... locations/us-central1/publishers/google/models/gemini-3.8-flash` or `403 Permission Denied`.
 * **Fix:**
-  1. Confirm `aiplatform.googleapis.com` is enabled (`./infra/01_enable_apis_and_iam.sh`).
-  2. Confirm `.env` sets `GOOGLE_GENAI_USE_VERTEXAI="TRUE"`, `GOOGLE_CLOUD_PROJECT="${PROJECT_ID}"`, and `GOOGLE_CLOUD_LOCATION="us-central1"`.
-  3. Confirm your user or Cloud Run runtime SA has `roles/aiplatform.user`.
+  1. For Gemini 3.x models (`gemini-3.8-flash`), set **`GOOGLE_CLOUD_LOCATION="global"`** in `.env` (keep `REGION="us-central1"` for AlloyDB and Cloud Run!).
+  2. Confirm `aiplatform.googleapis.com` is enabled (`./infra/01_enable_apis_and_iam.sh`).
+  3. Confirm `.env` sets `GOOGLE_GENAI_USE_VERTEXAI="TRUE"` and `GOOGLE_CLOUD_PROJECT="${PROJECT_ID}"`.
+  4. Confirm your user or Cloud Run runtime SA has `roles/aiplatform.user`.
 
 ## 4. Cloud Run Container Timeout / Startup Failure
 * **Symptom:** Cloud Run revision fails healthcheck on port `8080`.

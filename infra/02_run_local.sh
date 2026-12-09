@@ -64,7 +64,7 @@ PY
 
 echo "==> Launching AuraRetail Command Center on http://localhost:${PORT}"
 echo "    (In Cloud Shell, click Web Preview -> Preview on port ${PORT}!)"
-streamlit run app/command_center.py \
+python3 -m streamlit run app/command_center.py \
   --server.port="${PORT}" \
   --server.address="0.0.0.0" \
   --server.headless=true \

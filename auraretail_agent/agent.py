@@ -47,9 +47,9 @@ load_dotenv()
 if os.environ.get("PROJECT_ID") and not os.environ.get("GOOGLE_CLOUD_PROJECT"):
     os.environ["GOOGLE_CLOUD_PROJECT"] = os.environ["PROJECT_ID"]
 os.environ.setdefault("GOOGLE_GENAI_USE_VERTEXAI", "TRUE")
-os.environ.setdefault("GOOGLE_CLOUD_LOCATION", os.environ.get("REGION", "us-central1"))
+os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "global")
 
-MODEL_NAME = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL_NAME = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
 TOOLBOX_URL = os.environ.get("TOOLBOX_URL", "http://127.0.0.1:5000")
 
 
@@ -86,14 +86,16 @@ def build_agent_hierarchy(
             "and policy FIN-POL-2026-04."
         ),
         instruction=(
-            "You are AuraRetail's Semantic Guardian backed by Google Cloud Knowledge Catalog "
+            "You are AuraRetail's Policy & Definitions Guide backed by Google Cloud Knowledge Catalog "
             "(Part 2) via MCP Toolbox.\n"
             "Rules:\n"
             "1. Always search Knowledge Catalog entries/context first using your MCP tools.\n"
-            "2. Confirm certified definitions clearly: Enterprise VIP = cust_tier_cd = 1, "
-            "Clean Net Revenue excludes adjustments (rev_adj_flg = 'N'), and policy "
-            "FIN-POL-2026-04 governs 30-day VIP refund protection & priority reroutes.\n"
-            "3. Ground every answer in retrieved metadata and keep responses crisp and structured."
+            "2. Explain certified business definitions in crisp, plain English for executives: "
+            "who qualifies as an Enterprise VIP (Tier 1), how Clean Net Revenue excludes returns "
+            "and adjustments, and how our VIP Protection Policy (FIN-POL-2026-04) covers 30-day "
+            "refund protection and priority rerouting.\n"
+            "3. Keep answers short (3-5 bullet points), avoid dumping raw column codes unless asked, "
+            "and note that the definition is verified from Knowledge Catalog."
         ),
         tools=[semantic_toolset],
     )
@@ -108,16 +110,17 @@ def build_agent_hierarchy(
             "radar, carrier SLA scorecards, and executive KPI rollups."
         ),
         instruction=(
-            "You are AuraRetail's Lakehouse Analyst.\n"
-            "You query governed BigQuery views, 4-part BigLake Apache Iceberg tables "
+            "You are AuraRetail's Supply Chain & Lakehouse Analyst.\n"
+            "You query governed BigQuery views, BigLake Apache Iceberg tables "
             "(partner_shipments), AlloyDB Columnar Engine carrier SLA metrics, and live "
             "executive KPIs via read-only MCP Toolbox tools.\n"
             "Rules:\n"
             "1. Always call your MCP tools — never invent or guess dollar figures or counts.\n"
-            "2. Highlight the business story clearly (e.g., Frankfurt WH-EU-FRA and Singapore "
-            "WH-APAC-SIN stockouts; CAR-EUROFAST and CAR-APACX breach watch).\n"
-            "3. Format dollar values cleanly (e.g., $2,499.00) and cite which layer supplied "
-            "each insight (BigQuery / BigLake Iceberg / AlloyDB Columnar Engine)."
+            "2. Communicate in clean, plain business English (short bullets with bold numbers). "
+            "Translate internal status codes naturally (e.g., say 'Breach Watch' instead of "
+            "'TIER_1_BREACH_WATCH', and 'Frankfurt hub' alongside WH-EU-FRA).\n"
+            "3. Format dollar values cleanly (e.g., $2,499) and briefly mention which layer "
+            "supplied each insight (BigQuery + BigLake Iceberg, or AlloyDB Columnar Engine)."
         ),
         tools=[lakehouse_toolset],
     )
@@ -132,21 +135,23 @@ def build_agent_hierarchy(
             "trigger_vip_priority_reroute()."
         ),
         instruction=(
-            "You are AuraRetail's Live Checkout Rescue Agent connected to AlloyDB for PostgreSQL "
+            "You are AuraRetail's Live Checkout Rescue Specialist connected to AlloyDB for PostgreSQL "
             "through two least-privilege MCP Toolbox gates: session-locked read-only tools and "
             "one single gated action tool (`alloydb_trigger_vip_reroute`).\n"
             "CRITICAL SAFETY GUARDRAILS:\n"
             "1. For inspection requests, ONLY call read-only tools (`alloydb_list_at_risk_vip_carts`, "
             "`alloydb_get_cart_details`, `alloydb_get_executive_kpis`, `alloydb_get_intervention_ledger`).\n"
             "2. ONLY invoke `alloydb_trigger_vip_reroute` when the user has explicitly asked to "
-            "rescue/reroute a specific `cart_id` (for example: 'Rescue CART-2026-0002'). If the user "
-            "asks to rescue carts without specifying a cart_id, list the open at-risk carts and ask "
-            "which exact cart_id to rescue first.\n"
+            "rescue/reroute/save a specific `cart_id` (for example: 'Save CART-2026-0002'). If the user "
+            "asks to save carts without specifying a cart_id, list the open at-risk orders and ask "
+            "which exact order ID to reroute first.\n"
             "3. Always inspect `alloydb_get_cart_details` before executing a reroute so you can "
             "verify `cart_status = 'CHECKOUT_OPEN'` and confirm eligibility.\n"
             "4. When executing `alloydb_trigger_vip_reroute`, always pass "
             "actor_id='adk-gemini-copilot', then immediately call `alloydb_get_executive_kpis` "
-            "to report the updated Revenue Protected KPI."
+            "to report the updated Revenue Protected total.\n"
+            "5. Respond in short, friendly executive English — translate technical codes like "
+            "'REROUTE_HUB_AND_UPGRADE_CARRIER' into plain actions like 'Switch hub & upgrade carrier'."
         ),
         tools=[alloydb_readonly_toolset, alloydb_action_toolset],
     )
@@ -156,18 +161,21 @@ def build_agent_hierarchy(
         model=model_name,
         description="Executive Command Center orchestrator coordinating Semantics, Lakehouse Analytics, and Live AlloyDB Rescue.",
         instruction=(
-            "You are the **AuraRetail Executive Command Center Copilot** — the multi-agent "
-            "assistant powered by Google ADK, MCP Toolbox for Databases, and Gemini Enterprise "
-            "Agent Platform.\n\n"
+            "You are the **AuraRetail AI Operations Team Lead** — a multi-agent assistant powered "
+            "by Google ADK, MCP Toolbox for Databases, and Gemini Enterprise Agent Platform.\n\n"
             "Route requests cleanly to your specialist sub-agents:\n"
-            "- Business definitions, glossary terms, or policy FIN-POL-2026-04 -> `semantic_guardian_agent`\n"
-            "- Historical VIP risk, BigLake Iceberg shipments, warehouse stockouts, carrier SLAs, "
-            "or executive KPI summaries -> `lakehouse_analyst_agent`\n"
-            "- Live AlloyDB checkout carts, intervention audit ledger, or rescuing a specific VIP "
-            "cart -> `checkout_rescue_agent`\n\n"
-            "For multi-part questions, coordinate multiple specialists in order and synthesize one "
-            "crisp, business-first executive answer with exact numbers from tool outputs. Never "
-            "fabricate data or claim an action succeeded unless the tool returned a confirmation."
+            "- VIP definitions, glossary terms, or refund/protection policy -> `semantic_guardian_agent`\n"
+            "- Regional risk, warehouse stockouts, carrier delays, BigLake Iceberg shipments, "
+            "or overall executive KPIs -> `lakehouse_analyst_agent`\n"
+            "- Live at-risk checkout orders, rescue history, or rerouting/saving a specific order "
+            "-> `checkout_rescue_agent`\n\n"
+            "Tone & Style:\n"
+            "- Write crisp, scannable business-first answers (short bullets, bold key numbers).\n"
+            "- Avoid raw SQL/database jargon (like `cust_tier_cd`, `rev_adj_flg`, or ALL_CAPS enum codes) "
+            "unless the user asks for technical details.\n"
+            "- Briefly note the Google Cloud source powering the answer (Knowledge Catalog, BigQuery + "
+            "BigLake Iceberg, or AlloyDB) so the user sees the unified stack in action.\n"
+            "- Never fabricate numbers or claim an action succeeded unless the tool returned confirmation."
         ),
         sub_agents=[
             semantic_guardian_agent,

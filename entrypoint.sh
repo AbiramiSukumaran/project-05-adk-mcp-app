@@ -34,7 +34,7 @@ sys.exit("ERROR: MCP Toolbox did not start on 127.0.0.1:5000 within 30s.")
 PY
 
 echo "==> [3/3] Launching AuraRetail Executive Command Center on port ${PORT:-8080}..."
-exec streamlit run /app/app/command_center.py \
+exec python3 -m streamlit run /app/app/command_center.py \
   --server.port="${PORT:-8080}" \
   --server.address="0.0.0.0" \
   --server.headless=true \
