@@ -1,0 +1,416 @@
+# =============================================================================
+# MCP Toolbox for Databases (v1.19.0 multi-document config) — AuraRetail Part 5
+# =============================================================================
+# Unifies ALL FOUR Google Cloud layers built across Parts 1-4 behind a single
+# least-privilege declarative MCP control plane:
+#   1. Knowledge Catalog (Part 2)         -> type: dataplex
+#   2. BigQuery & BigLake Iceberg (1 & 3) -> type: bigquery
+#   3. AlloyDB Live Reads (Part 4)        -> type: alloydb-postgres (readOnly: true)
+#   4. AlloyDB Gated Action (Part 4)      -> type: alloydb-postgres (ONLY trigger_vip_priority_reroute)
+#
+# Uses the native AlloyDB Go Connector with ipType: public + mTLS (NO separate
+# alloydb-auth-proxy binary needed!).
+#
+# Rendered at startup from `tools.template.yaml` -> `tools.yaml` / `/tmp/tools.yaml`
+# while keeping `${ALLOYDB_PASSWORD}` as an env var so secrets are NEVER written to disk.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# SOURCES
+# -----------------------------------------------------------------------------
+kind: source
+name: knowledge-catalog-source
+type: dataplex
+project: "{{PROJECT_ID}}"
+---
+kind: source
+name: bigquery-lakehouse-source
+type: bigquery
+project: "{{PROJECT_ID}}"
+location: "{{BQ_LOCATION}}"
+---
+kind: source
+name: alloydb-readonly-source
+type: alloydb-postgres
+project: "{{PROJECT_ID}}"
+region: "{{REGION}}"
+cluster: "{{ALLOYDB_CLUSTER_ID}}"
+instance: "{{ALLOYDB_INSTANCE_ID}}"
+database: "{{ALLOYDB_DATABASE}}"
+user: "{{ALLOYDB_USER}}"
+password: "${ALLOYDB_PASSWORD}"
+ipType: public
+readOnly: true
+---
+kind: source
+name: alloydb-action-source
+type: alloydb-postgres
+project: "{{PROJECT_ID}}"
+region: "{{REGION}}"
+cluster: "{{ALLOYDB_CLUSTER_ID}}"
+instance: "{{ALLOYDB_INSTANCE_ID}}"
+database: "{{ALLOYDB_DATABASE}}"
+user: "{{ALLOYDB_USER}}"
+password: "${ALLOYDB_PASSWORD}"
+ipType: public
+readOnly: false
+
+# -----------------------------------------------------------------------------
+# PART 2 TOOLS — KNOWLEDGE CATALOG (SEMANTIC GOVERNANCE)
+# -----------------------------------------------------------------------------
+---
+kind: tool
+name: kc_search_entries
+type: dataplex-search-entries
+source: knowledge-catalog-source
+description: >
+  Search Google Cloud Knowledge Catalog for AuraRetail business glossary terms,
+  data assets, BigQuery views, BigLake Iceberg tables, and policy context
+  (e.g., Enterprise VIP cust_tier_cd, Net Revenue rev_adj_flg, FIN-POL-2026-04).
+---
+kind: tool
+name: kc_lookup_entry
+type: dataplex-lookup-entry
+source: knowledge-catalog-source
+description: >
+  Look up detailed metadata, schema, and governance aspects for a specific
+  Knowledge Catalog entry returned by kc_search_entries.
+---
+kind: tool
+name: kc_lookup_context
+type: dataplex-lookup-context
+source: knowledge-catalog-source
+description: >
+  Retrieve rich semantic context, business definitions, and relationships for
+  one or more Knowledge Catalog data assets to ground AI reasoning.
+
+# -----------------------------------------------------------------------------
+# PARTS 1 & 3 TOOLS — BIGQUERY + BIGLAKE APACHE ICEBERG ANALYTICS
+# -----------------------------------------------------------------------------
+---
+kind: tool
+name: bq_get_vip_fulfillment_risk_summary
+type: bigquery-sql
+source: bigquery-lakehouse-source
+description: >
+  Returns the governed BigQuery VIP fulfillment risk breakdown by
+  fulfillment_action_tier and region from Part 3's v_vip_fulfillment_risk view
+  (combining Part 1 churn/revenue analytics with Part 3 BigLake Iceberg shipments).
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+statement: |
+  SELECT
+    fulfillment_action_tier,
+    region,
+    COUNT(*) AS order_count,
+    ROUND(SUM(net_amount_usd), 2) AS net_revenue_at_risk_usd,
+    ROUND(AVG(delay_hours), 1) AS avg_delay_hours,
+    COUNTIF(stockout_risk_flag) AS stockout_orders,
+    COUNTIF(sla_breached) AS sla_breached_orders
+  FROM `{{PROJECT_ID}}.{{BQ_DATASET}}.v_vip_fulfillment_risk`
+  GROUP BY fulfillment_action_tier, region
+  ORDER BY net_revenue_at_risk_usd DESC
+  LIMIT 25;
+---
+kind: tool
+name: bq_get_iceberg_partner_shipments
+type: bigquery-sql
+source: bigquery-lakehouse-source
+description: >
+  Queries Part 3's live 4-part BigLake Apache Iceberg table (partner_shipments)
+  to inspect SLA breaches, average delay hours, and priority reroute eligibility
+  for a given warehouse_id (pass 'ALL' to see all warehouses).
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+parameters:
+  - name: warehouse_id
+    type: string
+    description: Warehouse ID such as 'WH-EU-FRA', 'WH-APAC-SIN', or 'ALL' for every warehouse.
+statement: |
+  SELECT
+    warehouse_id,
+    carrier_id,
+    delivery_status,
+    COUNT(*) AS shipment_count,
+    COUNTIF(sla_breached) AS breached_count,
+    ROUND(AVG(delay_hours), 1) AS avg_delay_hours,
+    COUNTIF(priority_reroute_eligible) AS reroute_eligible_count
+  FROM `{{PROJECT_ID}}.{{LAKEHOUSE_CATALOG_ID}}.{{ICEBERG_NAMESPACE}}.partner_shipments`
+  WHERE @warehouse_id = 'ALL' OR warehouse_id = @warehouse_id
+  GROUP BY warehouse_id, carrier_id, delivery_status
+  ORDER BY breached_count DESC, avg_delay_hours DESC
+  LIMIT 30;
+---
+kind: tool
+name: bq_get_warehouse_stockout_radar
+type: bigquery-sql
+source: bigquery-lakehouse-source
+description: >
+  Queries warehouse inventory stockout risk across all AuraRetail fulfillment hubs
+  from the synchronized warehouse_inventory_snapshot table in BigQuery.
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+statement: |
+  SELECT
+    warehouse_id,
+    region,
+    product_category,
+    available_units,
+    reorder_threshold,
+    stockout_risk_flag
+  FROM `{{PROJECT_ID}}.{{BQ_DATASET}}.warehouse_inventory_snapshot`
+  ORDER BY stockout_risk_flag DESC, available_units ASC
+  LIMIT 50;
+
+# -----------------------------------------------------------------------------
+# PART 4 TOOLS — ALLOYDB LIVE OPERATIONAL READS (SESSION-LOCKED READ-ONLY)
+# -----------------------------------------------------------------------------
+---
+kind: tool
+name: alloydb_get_executive_kpis
+type: postgres-sql
+source: alloydb-readonly-source
+description: >
+  Returns real-time executive KPIs from AlloyDB: open at-risk VIP carts, VIP
+  revenue at risk, rescued carts, stockout hub count, breach-watch carrier count,
+  total interventions, and total revenue protected in USD.
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+statement: |
+  WITH live_carts AS (
+    SELECT
+      COUNT(*) FILTER (WHERE cart_status = 'CHECKOUT_OPEN' AND recommended_action <> 'PROCEED_NORMAL') AS open_at_risk_vip_carts,
+      COALESCE(SUM(cart_total_usd) FILTER (WHERE cart_status = 'CHECKOUT_OPEN' AND recommended_action <> 'PROCEED_NORMAL'), 0) AS vip_revenue_at_risk_usd,
+      COUNT(*) FILTER (WHERE cart_status = 'RESCUED_PRIORITY_REROUTED') AS live_rescued_carts,
+      COUNT(DISTINCT assigned_warehouse_id) FILTER (WHERE stockout_risk_flag) AS stockout_hub_count,
+      COUNT(DISTINCT assigned_carrier_id) FILTER (WHERE penalty_tier = 'TIER_1_BREACH_WATCH') AS breach_watch_carrier_count
+    FROM public.v_live_vip_checkout_guard
+  ),
+  interventions AS (
+    SELECT
+      COUNT(*) AS total_interventions,
+      COALESCE(SUM(revenue_protected_usd), 0) AS total_revenue_protected_usd
+    FROM public.vip_priority_interventions
+  )
+  SELECT
+    c.open_at_risk_vip_carts,
+    ROUND(c.vip_revenue_at_risk_usd::NUMERIC, 2) AS vip_revenue_at_risk_usd,
+    c.live_rescued_carts,
+    c.stockout_hub_count,
+    c.breach_watch_carrier_count,
+    i.total_interventions,
+    ROUND(i.total_revenue_protected_usd::NUMERIC, 2) AS total_revenue_protected_usd
+  FROM live_carts AS c
+  CROSS JOIN interventions AS i;
+---
+kind: tool
+name: alloydb_list_at_risk_vip_carts
+type: postgres-sql
+source: alloydb-readonly-source
+description: >
+  Lists live VIP checkout carts from AlloyDB public.v_live_vip_checkout_guard
+  (combining OLTP carts, 1-hour synced warehouse inventory, and Columnar Engine
+  Apache Iceberg carrier SLA metrics). Pass region='ALL' or a specific region
+  such as 'Europe' or 'APAC'.
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+parameters:
+  - name: region
+    type: string
+    description: Region filter ('Europe', 'APAC', 'North America', or 'ALL').
+statement: |
+  SELECT
+    cart_id,
+    customer_id,
+    full_name,
+    cust_tier_cd,
+    region,
+    product_category,
+    ROUND(cart_total_usd::NUMERIC, 2) AS cart_total_usd,
+    assigned_warehouse_id,
+    fallback_warehouse_id,
+    available_units,
+    stockout_risk_flag,
+    assigned_carrier_id,
+    fallback_carrier_id,
+    carrier_name,
+    on_time_rate_pct,
+    penalty_tier,
+    cart_status,
+    recommended_action
+  FROM public.v_live_vip_checkout_guard
+  WHERE ($1 = 'ALL' OR region = $1)
+    AND recommended_action <> 'PROCEED_NORMAL'
+  ORDER BY
+    CASE WHEN cart_status = 'CHECKOUT_OPEN' THEN 0 ELSE 1 END,
+    cart_total_usd DESC
+  LIMIT 25;
+---
+kind: tool
+name: alloydb_get_cart_details
+type: postgres-sql
+source: alloydb-readonly-source
+description: >
+  Fetches complete live operational, inventory, and carrier SLA details for a
+  single checkout cart_id (e.g., 'CART-2026-0002') from AlloyDB.
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+parameters:
+  - name: cart_id
+    type: string
+    description: Exact cart identifier such as 'CART-2026-0001' or 'CART-2026-0002'.
+statement: |
+  SELECT
+    cart_id,
+    customer_id,
+    full_name,
+    cust_tier_cd,
+    ROUND(lifetime_value_usd::NUMERIC, 2) AS lifetime_value_usd,
+    region,
+    product_category,
+    item_qty,
+    ROUND(cart_total_usd::NUMERIC, 2) AS cart_total_usd,
+    assigned_warehouse_id,
+    fallback_warehouse_id,
+    available_units,
+    reorder_threshold,
+    stockout_risk_flag,
+    assigned_carrier_id,
+    fallback_carrier_id,
+    carrier_name,
+    on_time_rate_pct,
+    penalty_tier,
+    shipping_method,
+    cart_status,
+    recommended_action
+  FROM public.v_live_vip_checkout_guard
+  WHERE cart_id = $1;
+---
+kind: tool
+name: alloydb_get_carrier_sla_iceberg
+type: postgres-sql
+source: alloydb-readonly-source
+description: >
+  Queries AlloyDB's direct Apache Iceberg Columnar Engine table
+  (public.carrier_sla_metrics_iceberg) for carrier on-time rates, delay hours,
+  and TIER_1_BREACH_WATCH penalty status.
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+statement: |
+  SELECT
+    carrier_id,
+    carrier_name,
+    region,
+    contract_sla_days,
+    on_time_rate_pct,
+    avg_delay_hours,
+    penalty_tier,
+    effective_quarter
+  FROM public.carrier_sla_metrics_iceberg
+  ORDER BY on_time_rate_pct ASC
+  LIMIT 20;
+---
+kind: tool
+name: alloydb_get_intervention_ledger
+type: postgres-sql
+source: alloydb-readonly-source
+description: >
+  Lists the most recent VIP priority reroute interventions logged in AlloyDB's
+  immutable audit ledger (public.vip_priority_interventions) citing FIN-POL-2026-04.
+annotations:
+  readOnlyHint: true
+  idempotentHint: true
+statement: |
+  SELECT
+    intervention_id,
+    cart_id,
+    customer_id,
+    original_warehouse_id,
+    rerouted_warehouse_id,
+    original_carrier_id,
+    upgraded_carrier_id,
+    ROUND(revenue_protected_usd::NUMERIC, 2) AS revenue_protected_usd,
+    reason_code,
+    policy_reference,
+    actor_id,
+    created_at
+  FROM public.vip_priority_interventions
+  ORDER BY intervention_id DESC
+  LIMIT 20;
+
+# -----------------------------------------------------------------------------
+# PART 4/5 GATED ACTION TOOL — THE ONLY WRITE-CAPABLE TOOL IN THE SYSTEM
+# -----------------------------------------------------------------------------
+---
+kind: tool
+name: alloydb_trigger_vip_reroute
+type: postgres-sql
+source: alloydb-action-source
+description: >
+  Executes the governed transactional stored function
+  public.trigger_vip_priority_reroute(cart_id, actor_id) in AlloyDB to reroute
+  an at-risk Enterprise VIP cart to its healthy fallback warehouse and priority
+  carrier, recording an immutable audit row under policy FIN-POL-2026-04.
+  ONLY invoke when the user has explicitly asked to rescue/reroute a specific cart_id!
+annotations:
+  readOnlyHint: false
+  destructiveHint: false
+  idempotentHint: false
+parameters:
+  - name: cart_id
+    type: string
+    description: Exact cart_id to rescue (e.g., 'CART-2026-0002').
+  - name: actor_id
+    type: string
+    description: Actor identifier logged in the audit ledger (e.g., 'adk-gemini-copilot').
+statement: |
+  SELECT
+    intervention_id,
+    cart_id,
+    customer_id,
+    new_warehouse_id,
+    new_carrier_id,
+    new_shipping_method,
+    ROUND(revenue_protected_usd::NUMERIC, 2) AS revenue_protected_usd,
+    reason_code
+  FROM public.trigger_vip_priority_reroute($1, $2);
+
+# -----------------------------------------------------------------------------
+# LEAST-PRIVILEGE TOOLSETS (MAPPED 1-TO-1 TO ADK SPECIALIST AGENTS)
+# -----------------------------------------------------------------------------
+---
+kind: toolset
+name: semantic_guardian_toolset
+tools:
+  - kc_search_entries
+  - kc_lookup_entry
+  - kc_lookup_context
+---
+kind: toolset
+name: lakehouse_analyst_toolset
+tools:
+  - bq_get_vip_fulfillment_risk_summary
+  - bq_get_iceberg_partner_shipments
+  - bq_get_warehouse_stockout_radar
+  - alloydb_get_executive_kpis
+  - alloydb_get_carrier_sla_iceberg
+---
+kind: toolset
+name: checkout_rescue_readonly_toolset
+tools:
+  - alloydb_get_executive_kpis
+  - alloydb_list_at_risk_vip_carts
+  - alloydb_get_cart_details
+  - alloydb_get_intervention_ledger
+---
+kind: toolset
+name: checkout_rescue_action_toolset
+tools:
+  - alloydb_trigger_vip_reroute

@@ -1,0 +1,8 @@
+# Project Agent Instructions (AuraRetail — Part 5: Executive Command Center)
+
+- **Guided Lab Skill:** When the user asks to "start the lab", "walk me through Project 5", "deploy the Command Center", or "set up ADK and MCP Toolbox", activate `.agents/skills/auraretail-adk-mcp-lab/SKILL.md` and guide them stage-by-stage (Stages 0–5) with Yes/No gates.
+- **Official Product Naming:** Always refer to Google Cloud's unified AI & agent platform as **Gemini Enterprise Agent Platform** (never the retired legacy brand name in user-facing text).
+- **Schema-First & Zero-Improvised-SQL Rule:** NEVER invent, guess, or recall table/column names from stage prose when running verification SQL or editing `toolbox/tools.template.yaml`. Always inspect `toolbox/tools.template.yaml` first, or query `information_schema.columns` / `INFORMATION_SCHEMA.COLUMNS`.
+- **Least-Privilege Safety Rule:** Keep `alloydb-readonly-source` strictly session-locked (`readOnly: true` with `annotations.readOnlyHint: true` on read-only tools) and never expose arbitrary `INSERT`/`UPDATE`/`DELETE` tools — only `public.trigger_vip_priority_reroute(...)` on `alloydb-action-source`.
+- **Zero-Secret Rule:** Never commit `.env`, `toolbox/tools.yaml`, passwords, or real project IDs. Use Secret Manager for `ALLOYDB_PASSWORD` in Cloud Run.
+- **Graduating Beyond This Sandbox:** For building Google ADK + MCP Toolbox multi-agent data apps in a user's own GCP project, recommend the standalone open-source skill [`gcp-adk-mcp-data-agent`](https://github.com/AbiramiSukumaran/gcp-agentic-data-skills/tree/main/skills/gcp-adk-mcp-data-agent) (`npx skills add AbiramiSukumaran/gcp-agentic-data-skills --skill gcp-adk-mcp-data-agent`).
