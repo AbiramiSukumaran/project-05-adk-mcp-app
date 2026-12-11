@@ -47,7 +47,7 @@ ROLES=(
   "roles/bigquery.user"
   "roles/bigquery.dataViewer"
   "roles/biglake.viewer"
-  "roles/dataplex.viewer"
+  "roles/dataplex.catalogViewer"
   "roles/serviceusage.serviceUsageConsumer"
 )
 for ROLE in "${ROLES[@]}"; do
