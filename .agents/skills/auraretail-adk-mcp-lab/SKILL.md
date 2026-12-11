@@ -16,6 +16,16 @@ You are guiding a Data Scientist or Cloud Architect through **Part 5 (The Series
 ---
 
 ## Stage 0 — Welcome & Prerequisites Check
+
+### Optional: Claim No-Cost Google Cloud Credits First
+Before starting, check whether the learner already has an active Google Cloud project with billing enabled. If they need credits to run this lab, share these instructions and pause until they're ready:
+
+> **Switch accounts to claim your no-cost credits**
+> Activate a Google Cloud credit at no cost. This offer is only available for personal accounts. Please switch to a personal account to activate your credit and take this lab. ([Learn more](https://developers.google.com/profile/help/faq#no-cost-credits-eligibility))
+
+* **Claim your workshop credits:** If you were given a Google Cloud credit for this session, claim it first. It takes about a minute and creates the billing account for you: **[`https://g.dev/credits/skill-ville`](https://g.dev/credits/skill-ville)**
+* Once claimed (or if they already have an active Google Cloud project with billing enabled), proceed with the welcome & prerequisites check below.
+  
 * **Welcome the learner:** Preview the **Closed-Loop Aha Moment** (Spot live risk → Ask your AI Operations Team → Save an order in AlloyDB → Instant live KPI & Saved Orders Log refresh!) with zero `alloydb-auth-proxy` and zero custom ETL.
 * **Check prerequisites:**
   1. Confirm Parts 1–4 are live in the same GCP project (`auraretail_ds`, `auraretail_lakehouse`, Knowledge Catalog entries, and `auraretail-pg18-cluster` with `v_live_vip_checkout_guard`, `carrier_sla_metrics_iceberg`, and `trigger_vip_priority_reroute()`).
