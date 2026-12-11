@@ -26,7 +26,7 @@ gcloud services enable \
 
 echo "==> [2/2] Ensuring required user IAM roles (--condition=None)..."
 if [[ -n "${PRINCIPAL_EMAIL}" && "${PRINCIPAL_EMAIL}" != "your-email@example.com" ]]; then
-  for ROLE in "roles/aiplatform.user" "roles/alloydb.client" "roles/dataplex.viewer" "roles/serviceusage.serviceUsageConsumer"; do
+  for ROLE in "roles/aiplatform.user" "roles/alloydb.client" "roles/dataplex.catalogViewer" "roles/serviceusage.serviceUsageConsumer"; do
     echo "    User ${PRINCIPAL_EMAIL} -> ${ROLE}"
     gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
       --member="user:${PRINCIPAL_EMAIL}" \

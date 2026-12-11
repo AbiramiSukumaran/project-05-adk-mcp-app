@@ -148,7 +148,11 @@ class AsyncAgentBridge:
 
             ev_content = getattr(event, "content", None)
             if ev_content and getattr(ev_content, "parts", None):
-                text_parts = [p.text for p in ev_content.parts if getattr(p, "text", None)]
+                text_parts = [
+                    p.text
+                    for p in ev_content.parts
+                    if getattr(p, "text", None) and not getattr(p, "thought", False)
+                ]
                 if text_parts and (
                     not hasattr(event, "is_final_response") or event.is_final_response()
                 ):

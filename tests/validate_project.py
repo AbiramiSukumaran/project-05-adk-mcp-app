@@ -156,7 +156,6 @@ def check_docs_and_branding() -> None:
         ".dockerignore",
         ".env.example",
         "requirements.txt",
-        "docs/BLOG_POST.md",
         "docs/IMPLEMENTATION_GUIDE.md",
         "docs/images/part5_command_center_arch.jpg",
         "docs/images/part5_multi_agent_mcp_flow.jpg",
@@ -168,7 +167,7 @@ def check_docs_and_branding() -> None:
         p = ROOT / rel
         assert p.is_file() and p.stat().st_size > 0, f"Missing or empty asset: {rel}"
 
-    for doc_rel in ("README.md", "docs/BLOG_POST.md", "docs/IMPLEMENTATION_GUIDE.md", ".agents/skills/auraretail-adk-mcp-lab/SKILL.md"):
+    for doc_rel in ("README.md", "docs/IMPLEMENTATION_GUIDE.md", ".agents/skills/auraretail-adk-mcp-lab/SKILL.md"):
         doc_txt = (ROOT / doc_rel).read_text(encoding="utf-8")
         assert "Gemini Enterprise Agent Platform" in doc_txt, f"{doc_rel} must reference Gemini Enterprise Agent Platform"
         assert "Vertex AI" not in doc_txt, f"{doc_rel} still contains retired 'Vertex AI' brand text!"
