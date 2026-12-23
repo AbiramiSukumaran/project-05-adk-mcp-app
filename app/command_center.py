@@ -86,6 +86,14 @@ st.markdown(
         color: {G_INK};
         font-family: "Google Sans", "Inter", "Roboto", -apple-system, BlinkMacSystemFont, sans-serif;
       }}
+      [data-testid="stChatMessageContent"],
+      [data-testid="stChatMessageContent"] p,
+      [data-testid="stChatMessageContent"] li,
+      [data-testid="stMarkdownContainer"] p,
+      [data-testid="stMarkdownContainer"] li,
+      [data-testid="stExpander"] summary {{
+        color: {G_INK};
+      }}
       .block-container {{
         padding-top: 1.25rem !important;
         padding-bottom: 1.5rem !important;
@@ -581,7 +589,8 @@ def render_pulse_pane(snapshot: dict[str, Any]) -> None:
                 margin=dict(l=8, r=16, t=28, b=8),
                 plot_bgcolor="#FFFFFF",
                 paper_bgcolor="#FFFFFF",
-                xaxis=dict(title="", showgrid=True, gridcolor="#F1F3F4", tickprefix="$"),
+                font=dict(color=G_INK),
+                xaxis=dict(title="", showgrid=True, gridcolor="#F1F3F4", tickprefix="$", tickfont=dict(size=12, color=G_INK)),
                 yaxis=dict(title="", tickfont=dict(size=12, color=G_INK)),
                 legend=dict(
                     title="",
@@ -590,7 +599,7 @@ def render_pulse_pane(snapshot: dict[str, Any]) -> None:
                     y=1.02,
                     xanchor="right",
                     x=1.0,
-                    font=dict(size=12),
+                    font=dict(size=12, color=G_INK),
                 ),
             )
             st.plotly_chart(fig_live, width="stretch", config={"displayModeBar": False})
@@ -658,8 +667,9 @@ def render_pulse_pane(snapshot: dict[str, Any]) -> None:
                 margin=dict(l=8, r=12, t=38, b=8),
                 plot_bgcolor="#FFFFFF",
                 paper_bgcolor="#FFFFFF",
+                font=dict(color=G_INK),
                 xaxis=dict(title="", tickfont=dict(size=12, color=G_INK)),
-                yaxis=dict(title="", showgrid=True, gridcolor="#F1F3F4", tickprefix="$"),
+                yaxis=dict(title="", showgrid=True, gridcolor="#F1F3F4", tickprefix="$", tickfont=dict(size=12, color=G_INK)),
                 legend=dict(
                     title="",
                     orientation="h",
@@ -667,7 +677,7 @@ def render_pulse_pane(snapshot: dict[str, Any]) -> None:
                     y=1.02,
                     xanchor="right",
                     x=1.0,
-                    font=dict(size=12),
+                    font=dict(size=12, color=G_INK),
                 ),
             )
             st.plotly_chart(fig_bq, width="stretch", config={"displayModeBar": False})
@@ -788,7 +798,7 @@ def render_chat_pane(snapshot: dict[str, Any]) -> None:
                         )
                     st.markdown("".join(badges), unsafe_allow_html=True)
 
-                st.markdown(msg["content"])
+                st.markdown(msg["content"].replace("$", "\\$"))
 
                 if msg.get("tools"):
                     with st.expander(f"Behind the scenes · {len(msg['tools'])} live data check(s)"):
