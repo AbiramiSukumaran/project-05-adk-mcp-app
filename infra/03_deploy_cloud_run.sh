@@ -39,6 +39,12 @@ else
   gcloud iam service-accounts create "${CLOUD_RUN_SA_NAME}" \
     --project="${PROJECT_ID}" \
     --display-name="AuraRetail Part 5 Command Center Runtime SA"
+  for _ in 1 2 3 4 5 6; do
+    if gcloud iam service-accounts describe "${RUNTIME_SA}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 5
+  done
 fi
 
 ROLES=(
@@ -52,11 +58,23 @@ ROLES=(
 )
 for ROLE in "${ROLES[@]}"; do
   echo "    Runtime SA -> ${ROLE}"
-  gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
-    --member="serviceAccount:${RUNTIME_SA}" \
-    --role="${ROLE}" \
-    --condition=None \
-    --quiet >/dev/null
+  for ATTEMPT in 1 2 3 4; do
+    if gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+      --member="serviceAccount:${RUNTIME_SA}" \
+      --role="${ROLE}" \
+      --condition=None \
+      --quiet >/dev/null 2>&1; then
+      break
+    fi
+    if [ "${ATTEMPT}" -eq 4 ]; then
+      gcloud projects add-iam-policy-binding "${PROJECT_ID}" \
+        --member="serviceAccount:${RUNTIME_SA}" \
+        --role="${ROLE}" \
+        --condition=None \
+        --quiet >/dev/null
+    fi
+    sleep 5
+  done
 done
 
 echo "==> [2/4] Storing ALLOYDB_PASSWORD safely in Secret Manager ('${ALLOYDB_SECRET_NAME}')..."
